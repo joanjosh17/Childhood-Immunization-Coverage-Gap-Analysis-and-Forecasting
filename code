@@ -1,0 +1,714 @@
+# ==============================================================================
+# Childhood Immunization Coverage Gap Analysis and Forecasting
+# ==============================================================================
+# Author: Joshua Joan
+# Project:
+# Childhood-Immunization-Coverage-Gap-Analysis-and-Forecasting
+#
+# Description:
+# This project analyzes childhood immunization coverage disparities,
+# identifies vaccination gaps, forecasts future coverage trends,
+# and predicts under-immunized populations using machine learning.
+#
+# Workflow:
+# 1. Data Loading
+# 2. Data Quality Assessment
+# 3. Exploratory Data Analysis (EDA)
+# 4. Coverage Gap Analysis
+# 5. Time-Series Forecasting
+# 6. Feature Engineering
+# 7. Data Preprocessing
+# 8. Class Imbalance Handling (SMOTE)
+# 9. Machine Learning Modeling
+# 10. Model Evaluation
+# 11. Feature Importance Analysis
+# 12. Export Results
+# ==============================================================================
+
+# ==========================
+# IMPORT LIBRARIES
+# ==========================
+import warnings
+warnings.filterwarnings("ignore")
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+plt.rcParams["font.family"] = "DejaVu Sans"
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+from sklearn.metrics import (
+    classification_report,
+    confusion_matrix,
+    roc_auc_score,
+    roc_curve,
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score
+)
+
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import (
+    RandomForestClassifier,
+    GradientBoostingClassifier
+)
+
+from imblearn.over_sampling import SMOTE
+
+from statsmodels.tsa.holtwinters import ExponentialSmoothing
+
+# ==========================
+# LOAD DATASET
+# ==========================
+print("=" * 80)
+print("LOADING DATASET")
+print("=" * 80)
+
+file_path = "childhood_immunization_coverage_gap_dataset.csv"
+
+df = pd.read_csv(file_path)
+
+print("\nDataset Loaded Successfully")
+print(f"Dataset Shape: {df.shape}")
+
+# ==========================
+# DATA QUALITY CHECKS
+# ==========================
+print("\n" + "=" * 80)
+print("DATA QUALITY CHECK")
+print("=" * 80)
+
+print("\nMissing Values:")
+print(df.isnull().sum())
+
+print("\nDuplicate Rows:")
+print(df.duplicated().sum())
+
+print("\nDataset Info:")
+print(df.info())
+
+print("\nDescriptive Statistics:")
+print(df.describe())
+
+# ==========================
+# TARGET DISTRIBUTION
+# ==========================
+print("\n" + "=" * 80)
+print("IMMUNIZATION COVERAGE")
+print("=" * 80)
+
+coverage_counts = df["fully_immunized_child"].value_counts()
+
+print(coverage_counts)
+
+plt.figure(figsize=(7, 5))
+plt.bar(
+    coverage_counts.index.astype(str),
+    coverage_counts.values
+)
+plt.title("Fully Immunized Child Distribution")
+plt.xlabel("Fully Immunized")
+plt.ylabel("Count")
+plt.show()
+
+# ==========================
+# EXPLORATORY DATA ANALYSIS
+# ==========================
+print("\n" + "=" * 80)
+print("EXPLORATORY DATA ANALYSIS")
+print("=" * 80)
+
+# Child Age Distribution
+plt.figure(figsize=(8, 5))
+plt.hist(df["child_age_months"], bins=20)
+plt.title("Child Age Distribution")
+plt.xlabel("Age (Months)")
+plt.ylabel("Frequency")
+plt.show()
+
+# Region Coverage
+regional_coverage = (
+    df.groupby("region")["fully_immunized_child"]
+    .mean()
+    .sort_values()
+)
+
+plt.figure(figsize=(10, 5))
+plt.bar(
+    regional_coverage.index,
+    regional_coverage.values
+)
+plt.title("Immunization Coverage by Region")
+plt.ylabel("Coverage Rate")
+plt.xticks(rotation=45)
+plt.show()
+
+# Urban vs Rural Coverage
+residence_coverage = (
+    df.groupby("residence_type")
+    ["fully_immunized_child"]
+    .mean()
+)
+
+plt.figure(figsize=(6, 5))
+plt.bar(
+    residence_coverage.index,
+    residence_coverage.values
+)
+plt.title("Urban vs Rural Immunization Coverage")
+plt.ylabel("Coverage Rate")
+plt.show()
+
+# Mother Education
+education_coverage = (
+    df.groupby("mother_education")
+    ["fully_immunized_child"]
+    .mean()
+)
+
+plt.figure(figsize=(8, 5))
+plt.bar(
+    education_coverage.index,
+    education_coverage.values
+)
+plt.title("Mother Education vs Coverage")
+plt.xticks(rotation=20)
+plt.ylabel("Coverage Rate")
+plt.show()
+
+# Wealth Index
+wealth_coverage = (
+    df.groupby("household_wealth_index")
+    ["fully_immunized_child"]
+    .mean()
+)
+
+plt.figure(figsize=(8, 5))
+plt.bar(
+    wealth_coverage.index,
+    wealth_coverage.values
+)
+plt.title("Household Wealth vs Coverage")
+plt.ylabel("Coverage Rate")
+plt.xticks(rotation=20)
+plt.show()
+
+# Missed Vaccines Distribution
+plt.figure(figsize=(8, 5))
+plt.hist(df["missed_vaccine_count"], bins=6)
+plt.title("Missed Vaccine Count Distribution")
+plt.xlabel("Missed Vaccines")
+plt.ylabel("Frequency")
+plt.show()
+
+# Correlation Heatmap
+numeric_df = df.select_dtypes(include=np.number)
+
+corr = numeric_df.corr()
+
+plt.figure(figsize=(14, 10))
+plt.imshow(corr)
+
+plt.colorbar()
+plt.xticks(
+    range(len(corr.columns)),
+    corr.columns,
+    rotation=90
+)
+
+plt.yticks(
+    range(len(corr.columns)),
+    corr.columns
+)
+
+plt.title("Correlation Heatmap")
+plt.show()
+
+# ==========================
+# COVERAGE GAP ANALYSIS
+# ==========================
+print("\n" + "=" * 80)
+print("COVERAGE GAP ANALYSIS")
+print("=" * 80)
+
+coverage_gap_rate = (
+    df["coverage_gap"].mean() * 100
+)
+
+print(
+    f"Coverage Gap Rate: "
+    f"{coverage_gap_rate:.2f}%"
+)
+
+# High-risk regions
+high_gap_regions = (
+    df.groupby("region")["coverage_gap"]
+    .mean()
+    .sort_values(ascending=False)
+)
+
+print("\nRegions with Highest Gaps:")
+print(high_gap_regions)
+
+# ==========================
+# FORECASTING IMMUNIZATION
+# ==========================
+print("\n" + "=" * 80)
+print("FORECASTING IMMUNIZATION COVERAGE")
+print("=" * 80)
+
+df["date"] = pd.to_datetime(
+    df["year"].astype(str)
+    + "-"
+    + df["month"].astype(str)
+)
+
+monthly_coverage = (
+    df.groupby("date")
+    ["fully_immunized_child"]
+    .mean()
+)
+
+forecast_model = ExponentialSmoothing(
+    monthly_coverage,
+    trend="add",
+    seasonal="add",
+    seasonal_periods=12
+).fit()
+
+forecast = forecast_model.forecast(12)
+
+plt.figure(figsize=(12, 6))
+plt.plot(
+    monthly_coverage.index,
+    monthly_coverage.values,
+    label="Historical Coverage"
+)
+
+future_dates = pd.date_range(
+    monthly_coverage.index[-1],
+    periods=12,
+    freq="M"
+)
+
+plt.plot(
+    future_dates,
+    forecast,
+    label="Forecasted Coverage"
+)
+
+plt.title("Childhood Immunization Forecast")
+plt.xlabel("Date")
+plt.ylabel("Coverage Rate")
+plt.legend()
+plt.show()
+
+# ==========================
+# DATA PREPROCESSING
+# ==========================
+print("\n" + "=" * 80)
+print("DATA PREPROCESSING")
+print("=" * 80)
+
+df_model = df.copy()
+
+df_model.drop(
+    columns=["child_id", "date"],
+    inplace=True
+)
+
+categorical_columns = (
+    df_model.select_dtypes(
+        include="object"
+    ).columns
+)
+
+encoders = {}
+
+for col in categorical_columns:
+    encoder = LabelEncoder()
+
+    df_model[col] = (
+        encoder.fit_transform(
+            df_model[col]
+        )
+    )
+
+    encoders[col] = encoder
+
+print("\nCategorical Variables Encoded")
+
+# ==========================
+# FEATURE/TARGET SPLIT
+# ==========================
+X = df_model.drop(
+    "coverage_gap",
+    axis=1
+)
+
+y = df_model["coverage_gap"]
+
+print("\nFeature Matrix:", X.shape)
+print("Target Shape:", y.shape)
+
+# ==========================
+# TRAIN TEST SPLIT
+# ==========================
+X_train, X_test, y_train, y_test = (
+    train_test_split(
+        X,
+        y,
+        test_size=0.20,
+        random_state=42,
+        stratify=y
+    )
+)
+
+print("\nTrain Samples:", X_train.shape[0])
+print("Test Samples:", X_test.shape[0])
+
+# ==========================
+# HANDLE IMBALANCE
+# ==========================
+print("\nApplying SMOTE...")
+
+smote = SMOTE(random_state=42)
+
+X_train_smote, y_train_smote = (
+    smote.fit_resample(
+        X_train,
+        y_train
+    )
+)
+
+print("\nBefore SMOTE:")
+print(y_train.value_counts())
+
+print("\nAfter SMOTE:")
+print(pd.Series(y_train_smote).value_counts())
+
+# ==========================
+# MODEL TRAINING
+# ==========================
+print("\n" + "=" * 80)
+print("MODEL TRAINING")
+print("=" * 80)
+
+models = {
+    "Logistic Regression":
+        LogisticRegression(max_iter=1000),
+
+    "Random Forest":
+        RandomForestClassifier(
+            n_estimators=200,
+            random_state=42
+        ),
+
+    "Gradient Boosting":
+        GradientBoostingClassifier(
+            random_state=42
+        )
+}
+
+results = []
+
+for name, model in models.items():
+
+    print(f"\nTraining {name}...")
+
+    model.fit(
+        X_train_smote,
+        y_train_smote
+    )
+
+    y_pred = model.predict(X_test)
+
+    y_prob = (
+        model.predict_proba(X_test)
+        [:, 1]
+    )
+
+    accuracy = accuracy_score(
+        y_test,
+        y_pred
+    )
+
+    precision = precision_score(
+        y_test,
+        y_pred
+    )
+
+    recall = recall_score(
+        y_test,
+        y_pred
+    )
+
+    f1 = f1_score(
+        y_test,
+        y_pred
+    )
+
+    roc_auc = roc_auc_score(
+        y_test,
+        y_prob
+    )
+
+    results.append([
+        name,
+        accuracy,
+        precision,
+        recall,
+        f1,
+        roc_auc
+    ])
+
+    print("\nClassification Report")
+    print(
+        classification_report(
+            y_test,
+            y_pred
+        )
+    )
+
+    # Confusion Matrix
+    cm = confusion_matrix(
+        y_test,
+        y_pred
+    )
+
+    plt.figure(figsize=(6, 5))
+    plt.imshow(cm)
+
+    plt.title(
+        f"{name} Confusion Matrix"
+    )
+
+    plt.colorbar()
+
+    plt.xlabel("Predicted")
+    plt.ylabel("Actual")
+
+    plt.show()
+
+    # ROC Curve
+    fpr, tpr, _ = roc_curve(
+        y_test,
+        y_prob
+    )
+
+    plt.figure(figsize=(7, 5))
+
+    plt.plot(
+        fpr,
+        tpr,
+        label=f"AUC={roc_auc:.3f}"
+    )
+
+    plt.plot([0, 1], [0, 1])
+
+    plt.xlabel(
+        "False Positive Rate"
+    )
+
+    plt.ylabel(
+        "True Positive Rate"
+    )
+
+    plt.title(
+        f"{name} ROC Curve"
+    )
+
+    plt.legend()
+    plt.show()
+
+# ==========================
+# MODEL COMPARISON
+# ==========================
+results_df = pd.DataFrame(
+    results,
+    columns=[
+        "Model",
+        "Accuracy",
+        "Precision",
+        "Recall",
+        "F1 Score",
+        "ROC-AUC"
+    ]
+)
+
+print("\n" + "=" * 80)
+print("MODEL PERFORMANCE")
+print("=" * 80)
+
+print(
+    results_df.sort_values(
+        by="ROC-AUC",
+        ascending=False
+    )
+)
+
+best_model_name = (
+    results_df.sort_values(
+        by="ROC-AUC",
+        ascending=False
+    )
+    .iloc[0]["Model"]
+)
+
+best_model = models[
+    best_model_name
+]
+
+print(
+    f"\nBest Model: "
+    f"{best_model_name}"
+)
+
+# ==========================
+# FEATURE IMPORTANCE
+# ==========================
+print("\n" + "=" * 80)
+print("FEATURE IMPORTANCE")
+print("=" * 80)
+
+if hasattr(
+    best_model,
+    "feature_importances_"
+):
+
+    importance_df = (
+        pd.DataFrame({
+            "Feature":
+                X.columns,
+            "Importance":
+                best_model.feature_importances_
+        })
+        .sort_values(
+            by="Importance",
+            ascending=False
+        )
+    )
+
+    print(
+        importance_df.head(15)
+    )
+
+    plt.figure(figsize=(10, 8))
+
+    plt.barh(
+        importance_df[
+            "Feature"
+        ].head(15),
+        importance_df[
+            "Importance"
+        ].head(15)
+    )
+
+    plt.title(
+        "Top Predictors of Coverage Gap"
+    )
+
+    plt.gca().invert_yaxis()
+
+    plt.show()
+
+# ==========================
+# EXPORT RESULTS
+# ==========================
+print("\n" + "=" * 80)
+print("EXPORTING RESULTS")
+print("=" * 80)
+
+best_model.fit(
+    X_train_smote,
+    y_train_smote
+)
+
+predictions = (
+    best_model.predict(
+        X_test
+    )
+)
+
+probabilities = (
+    best_model.predict_proba(
+        X_test
+    )[:, 1]
+)
+
+results_export = (
+    X_test.copy()
+)
+
+results_export[
+    "actual_gap"
+] = y_test.values
+
+results_export[
+    "predicted_gap"
+] = predictions
+
+results_export[
+    "gap_probability"
+] = probabilities
+
+results_export.to_csv(
+    "immunization_predictions.csv",
+    index=False
+)
+
+print(
+    "\nPredictions exported as "
+    "'immunization_predictions.csv'"
+)
+
+# ==========================
+# PUBLIC HEALTH INSIGHTS
+# ==========================
+print("\n" + "=" * 80)
+print("PUBLIC HEALTH INSIGHTS")
+print("=" * 80)
+
+coverage_rate = (
+    df[
+        "fully_immunized_child"
+    ].mean() * 100
+)
+
+print(
+    f"\nOverall Immunization "
+    f"Coverage: "
+    f"{coverage_rate:.2f}%"
+)
+
+print("""
+1. Immunization disparities
+   are influenced by region,
+   maternal education,
+   healthcare accessibility,
+   and household wealth.
+
+2. Rural communities may
+   experience larger
+   vaccination gaps.
+
+3. Outreach vaccination
+   programs significantly
+   improve coverage.
+
+4. Forecasting can support
+   future vaccine planning
+   and public health
+   intervention strategies.
+
+5. Machine learning models
+   can identify children at
+   higher risk of incomplete
+   immunization.
+""")
+
+print("\nPROJECT COMPLETED SUCCESSFULLY")
+print("=" * 80)
